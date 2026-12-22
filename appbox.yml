@@ -29,8 +29,8 @@ app:
 
 image:
   name: "openvpn"
-  version: "2.6.16-1"
-  tag: "2.6.16-1"
+  version: "2.6.16-2"
+  tag: "2.6.16-2"
 
 container:
   cmd: null

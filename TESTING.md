@@ -256,6 +256,6 @@ docker volume rm openvpn-configs openvpn-data
 
 Build the candidate on the dedicated builder from the exact pushed commit, then
 run `tools/verify-release.sh <image>` before `docker push`. The gate repeats
-the per-user download checks against an upgrade from the pinned 2.6.16 image
-and a fresh install, and only passes when the registry confirms the new tag is
-absent.
+the per-user download and IPv6 push checks against an upgrade from the pinned
+2.6.16-1 image and a fresh install, and only passes when the registry confirms
+the new tag is absent.
