@@ -45,6 +45,17 @@ expect() { # container path code [user:password]
     fi
 }
 
+expect_ipv6_block() { # container
+    local got
+    got="$(docker exec "$1" grep -cE '^push "(block-ipv6|route-ipv6 .*)"$' /etc/openvpn/openvpn.conf)"
+    if [[ "${got}" == 5 ]]; then
+        echo "ok   IPv6 block is pushed to clients"
+    else
+        echo "FAIL ${got} IPv6 push lines (want 5)"
+        failures=$((failures + 1))
+    fi
+}
+
 wait_ready() {
     local i
     for i in $(seq 1 180); do
@@ -74,6 +85,7 @@ docker rm -f "${P}-old" >/dev/null
 
 echo "== upgrade from 2.6.16 volumes"
 start "${P}-up" "${P}-a" "${NEW_IMAGE}" && wait_ready "${P}-up" || exit 1
+expect_ipv6_block "${P}-up"
 expect "${P}-up" /config.ovpn 401
 expect "${P}-up" /config.ovpn 401 admin:wrong
 expect "${P}-up" /config.ovpn 200 admin:GateAdmin123
@@ -90,6 +102,7 @@ expect "${P}-up" /alice.ovpn 401 alice:GateAlice123
 
 echo "== restart"
 docker restart "${P}-up" >/dev/null && wait_ready "${P}-up" || exit 1
+expect_ipv6_block "${P}-up"
 expect "${P}-up" /config.ovpn 200 admin:GateAdmin456
 for process in "openvpn --config" "nginx: master"; do
     if docker exec "${P}-up" pgrep -f "${process}" >/dev/null; then
@@ -102,6 +115,7 @@ done
 
 echo "== fresh install"
 start "${P}-fresh" "${P}-b" "${NEW_IMAGE}" && wait_ready "${P}-fresh" || exit 1
+expect_ipv6_block "${P}-fresh"
 docker exec "${P}-fresh" /scripts/adduser.sh bob GateBob123 >/dev/null 2>&1
 expect "${P}-fresh" /config.ovpn 200 admin:GateAdmin123
 expect "${P}-fresh" /bob.ovpn 200 bob:GateBob123

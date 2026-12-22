@@ -189,6 +189,34 @@ echo $?
 
 ---
 
+## 10. IPv6 Blocking
+
+The tunnel only carries IPv4, so the server pushes `block-ipv6` and four
+`route-ipv6` routes to stop the client's IPv6 traffic bypassing it. OpenVPN 2.x
+uses both. OpenVPN Connect uses only `block-ipv6`, so test it as well. Use a
+network with working IPv6 and a profile downloaded before the upgrade.
+
+The `openvpn3` Linux client ignores both options and still sends IPv6 outside the
+tunnel.
+
+```bash
+docker exec openvpn-test grep ipv6 /etc/openvpn/openvpn.conf
+
+# On the client, while connected
+curl -4 https://icanhazip.com   # prints the server's address
+curl -6 https://icanhazip.com   # fails
+```
+
+**Checklist:**
+
+- [ ] The config has one `push "block-ipv6"` line and four `push "route-ipv6 ..."` lines after a fresh install, a restart and an upgrade
+- [ ] OpenVPN 2.x: `curl -6` works before connecting, fails while connected, and works again after disconnecting
+- [ ] OpenVPN Connect on a computer and a phone: an IPv6 test site shows no IPv6 address while connected
+- [ ] IPv4 sites, DNS and other containers on the server's subnet work while connected
+- [ ] A Linux client with IPv6 disabled (`net.ipv6.conf.all.disable_ipv6=1`) still connects
+
+---
+
 ## Quick Reference
 
 ```bash
