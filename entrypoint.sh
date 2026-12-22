@@ -83,6 +83,23 @@ sed -i '/push "route/d' /etc/openvpn/openvpn.conf
 sed -i '/push route/d' /etc/openvpn/openvpn.conf
 echo "push \"route ${IP_SUBNET} 255.255.255.0\"" >> /etc/openvpn/openvpn.conf
 
+# The tunnel only carries IPv4. Without these options a dual-stack client's IPv6
+# traffic bypasses the VPN.
+# - OpenVPN 2.x routes IPv6 into the tunnel, where block-ipv6 rejects it. If the
+#   client can't apply block-ipv6 (2.4 doesn't know it), the server drops it.
+# - OpenVPN 3 (OpenVPN Connect) ignores the routes and relies on block-ipv6.
+# - The routes are the ones "redirect-gateway ipv6" adds. Don't push that instead:
+#   it redirects IPv4 for clients that removed redirect-gateway, and adding !ipv4
+#   to it stops IPv4 redirection for everyone else.
+# - 2.4 needs a gateway on each route. The address itself is unused.
+# - Don't push ifconfig-ipv6. Linux clients with IPv6 disabled exit when they
+#   can't set the address.
+sed -i -E '/^push "(block-ipv6|route-ipv6 .*)"$/d' /etc/openvpn/openvpn.conf
+echo 'push "block-ipv6"' >> /etc/openvpn/openvpn.conf
+for IPV6_NET in ::/3 2000::/4 3000::/4 fc00::/7; do
+    echo "push \"route-ipv6 ${IPV6_NET} fd15:53b6:dead::1\"" >> /etc/openvpn/openvpn.conf
+done
+
 sed -i '/tls-auth/d' /etc/openvpn/openvpn.conf
 echo 'tls-auth /etc/openvpn/pki/ta.key 0' >> /etc/openvpn/openvpn.conf
 
