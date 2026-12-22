@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Release gate for repo.cylo.net/openvpn:2.6.16-1. Run on the builder with the
+# Release gate for repo.cylo.net/openvpn:2.6.16-2. Run on the builder with the
 # freshly built image as the only argument. Exits 0 only when every check
 # passes and the registry confirms the tag does not exist yet.
 set -uo pipefail
 
 case "${1:-}" in
-    repo.cylo.net/openvpn:2.6.16-1) EXPECTED_VERSION="2.6.16-1" ;;
+    repo.cylo.net/openvpn:2.6.16-2) EXPECTED_VERSION="2.6.16-2" ;;
     *) echo "Unsupported OpenVPN release candidate: ${1:-<none>}" >&2; exit 1 ;;
 esac
 NEW_IMAGE="$1"
-# The 2.6.16 image this release replaces, pinned by digest.
-BASELINE_IMAGE="repo.cylo.net/openvpn@sha256:a1d7a8637f1d3ebd698fdd57d388b5b124212a528fcde7b262ed9a90f74527a6"
+# The 2.6.16-1 image this release replaces, pinned by digest.
+BASELINE_IMAGE="repo.cylo.net/openvpn@sha256:446009920938001fe5fd78ecc63bf98c700235f972d8af35b7d065bba90352ed"
 
 for required_command in curl docker jq; do
     command -v "${required_command}" >/dev/null 2>&1 || { echo "Missing release-gate dependency: ${required_command}" >&2; exit 1; }
@@ -45,13 +45,13 @@ expect() { # container path code [user:password]
     fi
 }
 
-expect_ipv6_block() { # container
+expect_ipv6_push() { # container lines
     local got
     got="$(docker exec "$1" grep -cE '^push "(block-ipv6|route-ipv6 .*)"$' /etc/openvpn/openvpn.conf)"
-    if [[ "${got}" == 5 ]]; then
-        echo "ok   IPv6 block is pushed to clients"
+    if [[ "${got}" == "$2" ]]; then
+        echo "ok   IPv6 push lines: ${got}"
     else
-        echo "FAIL ${got} IPv6 push lines (want 5)"
+        echo "FAIL IPv6 push lines: ${got} (want $2)"
         failures=$((failures + 1))
     fi
 }
@@ -76,16 +76,16 @@ start() { # name volume-prefix image
         -v "$2-configs:/configs" -v "$2-openvpn:/etc/openvpn" "$3" >/dev/null
 }
 
-echo "== baseline 2.6.16: a second login can read the owner profile"
+echo "== baseline 2.6.16-1: clients get no IPv6 options"
 docker pull -q "${BASELINE_IMAGE}" >/dev/null || { echo "Cannot pull baseline image" >&2; exit 1; }
 start "${P}-old" "${P}-a" "${BASELINE_IMAGE}" && wait_ready "${P}-old" || exit 1
 docker exec "${P}-old" /scripts/adduser.sh alice GateAlice123 >/dev/null 2>&1
-expect "${P}-old" /config.ovpn 200 alice:GateAlice123
+expect_ipv6_push "${P}-old" 0
 docker rm -f "${P}-old" >/dev/null
 
-echo "== upgrade from 2.6.16 volumes"
+echo "== upgrade from 2.6.16-1 volumes"
 start "${P}-up" "${P}-a" "${NEW_IMAGE}" && wait_ready "${P}-up" || exit 1
-expect_ipv6_block "${P}-up"
+expect_ipv6_push "${P}-up" 5
 expect "${P}-up" /config.ovpn 401
 expect "${P}-up" /config.ovpn 401 admin:wrong
 expect "${P}-up" /config.ovpn 200 admin:GateAdmin123
@@ -102,7 +102,7 @@ expect "${P}-up" /alice.ovpn 401 alice:GateAlice123
 
 echo "== restart"
 docker restart "${P}-up" >/dev/null && wait_ready "${P}-up" || exit 1
-expect_ipv6_block "${P}-up"
+expect_ipv6_push "${P}-up" 5
 expect "${P}-up" /config.ovpn 200 admin:GateAdmin456
 for process in "openvpn --config" "nginx: master"; do
     if docker exec "${P}-up" pgrep -f "${process}" >/dev/null; then
@@ -115,7 +115,7 @@ done
 
 echo "== fresh install"
 start "${P}-fresh" "${P}-b" "${NEW_IMAGE}" && wait_ready "${P}-fresh" || exit 1
-expect_ipv6_block "${P}-fresh"
+expect_ipv6_push "${P}-fresh" 5
 docker exec "${P}-fresh" /scripts/adduser.sh bob GateBob123 >/dev/null 2>&1
 expect "${P}-fresh" /config.ovpn 200 admin:GateAdmin123
 expect "${P}-fresh" /bob.ovpn 200 bob:GateBob123
