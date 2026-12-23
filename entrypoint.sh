@@ -44,12 +44,12 @@ fi
 if [[ -z "$(ls -A /configs 2>/dev/null)" ]]; then
     # .htpasswd is written once the keys are complete. With it, only the
     # profiles are gone and the keys are still in use. Without it, any keys are
-    # from a first start that was cut short, and ovpn_initpki cannot reuse them.
+    # from a first start that failed or was cut short, and ovpn_initpki cannot reuse them.
     if [[ ! -s /etc/openvpn/.htpasswd ]]; then
         rm -rf /etc/openvpn/pki
-        echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
-        echo yes | /usr/local/bin/ovpn_initpki nopass
-        echo yes | /usr/local/bin/easyrsa build-client-full config nopass
+        echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384' &&
+        echo yes | /usr/local/bin/ovpn_initpki nopass &&
+        echo yes | /usr/local/bin/easyrsa build-client-full config nopass &&
         printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" > /etc/openvpn/.htpasswd
     fi
     /usr/local/bin/ovpn_getclient config > /tmp/config.ovpn && mv /tmp/config.ovpn /configs/config.ovpn
