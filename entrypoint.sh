@@ -1,5 +1,6 @@
 #!/bin/bash
-set -x
+# Do not add `set -x`: the trace would copy OPENVPN_PASSWORD and the callback
+# token in INSTANCE_ID into the container log.
 
 CONFIG_FLAG="/etc/app_configured"
 
@@ -44,9 +45,11 @@ if [[ -z "$(ls -A /configs 2>/dev/null)" ]]; then
     echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
     echo yes | /usr/local/bin/ovpn_initpki nopass
     echo yes | /usr/local/bin/easyrsa build-client-full config nopass
-    /usr/local/bin/ovpn_getclient config > /configs/config.ovpn
 
-    printf "${OPENVPN_USER}:$(openssl passwd -apr1 ${OPENVPN_PASSWORD})\n" >> /etc/openvpn/.htpasswd
+    # Before config.ovpn: a restart part-way through skips this block once
+    # /configs has a file in it.
+    printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" >> /etc/openvpn/.htpasswd
+    /usr/local/bin/ovpn_getclient config > /configs/config.ovpn
     sed -i 's#localhost#'${DOMAIN}'#g' /etc/nginx/sites-enabled/openvpn.conf
 fi
 

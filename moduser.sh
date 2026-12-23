@@ -24,4 +24,4 @@ rm -f /configs/${USERNAME}.ovpn
 /usr/local/bin/ovpn_getclient ${USERNAME} > /configs/${USERNAME}.ovpn
 sed -i -E "s/^remote [^ ]+ [0-9]+/remote ${VIRTUAL_HOST} ${EXTERNAL_PORT}/" /configs/${USERNAME}.ovpn
 
-printf "${USERNAME}:$(openssl passwd -apr1 ${NEW_PASSWORD})\n" >> /etc/openvpn/.htpasswd
+printf '%s:%s\n' "${USERNAME}" "$(printf '%s\n' "${NEW_PASSWORD}" | openssl passwd -6 -stdin)" >> /etc/openvpn/.htpasswd

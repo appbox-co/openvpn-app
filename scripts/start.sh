@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-set -x
 
 ###########################[ SUPERVISOR SCRIPTS ]###############################
 
@@ -50,7 +49,7 @@ if [ ! $(ls -A /configs) ]; then
     echo yes | /usr/local/bin/easyrsa build-client-full config nopass
     echo yes | /usr/local/bin/ovpn_getclient config > /configs/config.ovpn
 
-    printf "${OPENVPN_USER}:$(openssl passwd -apr1 ${OPENVPN_PASSWORD})\n" >> /etc/openvpn/.htpasswd
+    printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" >> /etc/openvpn/.htpasswd
     sed -i 's#localhost#'${DOMAIN}'#g' /etc/nginx/sites-enabled/openvpn.conf
 fi
 
