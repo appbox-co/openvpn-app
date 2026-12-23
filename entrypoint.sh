@@ -42,6 +42,8 @@ fi
 
 # Fresh install: initialize PKI and create default VPN client
 if [[ -z "$(ls -A /configs 2>/dev/null)" ]]; then
+    # Left by a first start that was cut short. ovpn_initpki cannot reuse it.
+    rm -rf /etc/openvpn/pki
     echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
     echo yes | /usr/local/bin/ovpn_initpki nopass
     echo yes | /usr/local/bin/easyrsa build-client-full config nopass

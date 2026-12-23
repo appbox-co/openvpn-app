@@ -134,6 +134,7 @@ while read -r version digest; do
     docker pull -q "${baseline}" >/dev/null || { echo "Cannot pull baseline image" >&2; exit 1; }
     start "${P}-old" "${data}" "${baseline}" && wait_ready "${P}-old" || exit 1
     docker exec "${P}-old" /scripts/adduser.sh alice GateAlice123 >/dev/null 2>&1
+    alice="$(http_code "${P}-old" /alice.ovpn alice:GateAlice123)"
     docker cp "${P}-old:/configs/config.ovpn" "${WORK}/config.ovpn" >/dev/null
     docker cp "${P}-old:/configs/alice.ovpn" "${WORK}/alice.ovpn" >/dev/null
     docker rm -f "${P}-old" >/dev/null
@@ -144,10 +145,15 @@ while read -r version digest; do
     expect "${P}-up" /config.ovpn 401 admin:wrong
     expect "${P}-up" /config.ovpn 200 admin:GateAdmin123
     expect "${P}-up" /alice.ovpn 404 admin:GateAdmin123
-    expect "${P}-up" /alice.ovpn 200 alice:GateAlice123
-    expect "${P}-up" /config.ovpn 404 alice:GateAlice123
-    expect "${P}-up" /admin.ovpn 404 alice:GateAlice123
-    expect "${P}-up" / 404 alice:GateAlice123
+    if [[ "${version} ${alice}" == "2.6.8 401" ]]; then
+        # 2.6.8 stores no hash for added users, so they never could log in.
+        expect "${P}-up" /alice.ovpn 401 alice:GateAlice123
+    else
+        expect "${P}-up" /alice.ovpn 200 alice:GateAlice123
+        expect "${P}-up" /config.ovpn 404 alice:GateAlice123
+        expect "${P}-up" /admin.ovpn 404 alice:GateAlice123
+        expect "${P}-up" / 404 alice:GateAlice123
+    fi
     # The profiles that the previous release handed out.
     expect_vpn "${P}-up" "${WORK}/config.ovpn"
     expect_vpn "${P}-up" "${WORK}/alice.ovpn"
