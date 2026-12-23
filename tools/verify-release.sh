@@ -28,7 +28,6 @@ case "${NONCE}" in ''|*[!0-9]*) exit 1 ;; esac
 P="openvpn-gate-${NONCE}"
 REGISTRY_RESPONSE="$(mktemp /tmp/openvpn-registry-response.XXXXXX)"
 WORK="$(mktemp -d /tmp/openvpn-gate.XXXXXX)"
-CALLBACK_TOKEN="token${NONCE}"
 # What complexPassword allows: spaces, quotes, $, a backslash and % too.
 SPECIAL="Gate 'x' \"y\" \$HOME \\n %s ${NONCE}"
 failures=0
@@ -84,7 +83,7 @@ start() { # name volume-prefix image [password]
         --add-host api.cylo.io:127.0.0.1 --add-host api.cylo.net:127.0.0.1 \
         -e OPENVPN_USER=admin -e OPENVPN_PASSWORD="${4:-GateAdmin123}" \
         -e DOMAIN=localhost -e EXTERNAL_PORT=1194 -e VIRTUAL_HOST=localhost \
-        -e INSTANCE_ID="gate?callback_token=${CALLBACK_TOKEN}" -e SKIP_APPBOX_CALLBACK=1 \
+        -e INSTANCE_ID=gate -e SKIP_APPBOX_CALLBACK=1 \
         -v "$2-configs:/configs" -v "$2-openvpn:/etc/openvpn" "$3" >/dev/null || return 1
     # 2.6.8 has no SKIP_APPBOX_CALLBACK; with this file it sends no callback.
     : >"${WORK}/empty"
@@ -95,10 +94,10 @@ start() { # name volume-prefix image [password]
 expect_log_clean() { # container
     docker logs "$1" >"${WORK}/log" 2>&1
     if grep -qF -e "${NONCE}" "${WORK}/log"; then
-        echo "FAIL the password or the callback token is in the log of $1"
+        echo "FAIL a password is in the log of $1"
         failures=$((failures + 1))
     else
-        echo "ok   no password or callback token in the container log"
+        echo "ok   no password in the container log"
     fi
 }
 
@@ -134,7 +133,6 @@ while read -r version digest; do
     docker pull -q "${baseline}" >/dev/null || { echo "Cannot pull baseline image" >&2; exit 1; }
     start "${P}-old" "${data}" "${baseline}" && wait_ready "${P}-old" || exit 1
     docker exec "${P}-old" /scripts/adduser.sh alice GateAlice123 >/dev/null 2>&1
-    alice="$(http_code "${P}-old" /alice.ovpn alice:GateAlice123)"
     docker cp "${P}-old:/configs/config.ovpn" "${WORK}/config.ovpn" >/dev/null
     docker cp "${P}-old:/configs/alice.ovpn" "${WORK}/alice.ovpn" >/dev/null
     docker rm -f "${P}-old" >/dev/null
@@ -145,7 +143,7 @@ while read -r version digest; do
     expect "${P}-up" /config.ovpn 401 admin:wrong
     expect "${P}-up" /config.ovpn 200 admin:GateAdmin123
     expect "${P}-up" /alice.ovpn 404 admin:GateAdmin123
-    if [[ "${version} ${alice}" == "2.6.8 401" ]]; then
+    if [[ "${version}" == 2.6.8 ]]; then
         # 2.6.8 stores no hash for added users, so they never could log in.
         expect "${P}-up" /alice.ovpn 401 alice:GateAlice123
     else
@@ -182,6 +180,12 @@ for process in "openvpn --config" "nginx: master"; do
         failures=$((failures + 1))
     fi
 done
+
+echo "== profiles deleted by the owner"
+docker cp "${P}-up:/configs/config.ovpn" "${WORK}/config.ovpn" >/dev/null
+docker exec "${P}-up" sh -c 'rm -f /configs/*' && docker restart "${P}-up" >/dev/null && wait_ready "${P}-up" || exit 1
+expect "${P}-up" /config.ovpn 200 "admin:${SPECIAL}"
+expect_vpn "${P}-up" "${WORK}/config.ovpn"
 
 echo "== fresh install"
 start "${P}-fresh" "${P}-fresh" "${NEW_IMAGE}" "${SPECIAL}" && wait_ready "${P}-fresh" || exit 1

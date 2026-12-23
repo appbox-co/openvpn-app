@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Older images started here. This one starts /entrypoint.sh.
 
 ###########################[ SUPERVISOR SCRIPTS ]###############################
 

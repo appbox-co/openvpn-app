@@ -42,16 +42,17 @@ fi
 
 # Fresh install: initialize PKI and create default VPN client
 if [[ -z "$(ls -A /configs 2>/dev/null)" ]]; then
-    # Left by a first start that was cut short. ovpn_initpki cannot reuse it.
-    rm -rf /etc/openvpn/pki
-    echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
-    echo yes | /usr/local/bin/ovpn_initpki nopass
-    echo yes | /usr/local/bin/easyrsa build-client-full config nopass
-
-    # Before config.ovpn: a restart part-way through skips this block once
-    # /configs has a file in it.
-    printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" >> /etc/openvpn/.htpasswd
-    /usr/local/bin/ovpn_getclient config > /configs/config.ovpn
+    # .htpasswd is written once the keys are complete. With it, only the
+    # profiles are gone and the keys are still in use. Without it, any keys are
+    # from a first start that was cut short, and ovpn_initpki cannot reuse them.
+    if [[ ! -s /etc/openvpn/.htpasswd ]]; then
+        rm -rf /etc/openvpn/pki
+        echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
+        echo yes | /usr/local/bin/ovpn_initpki nopass
+        echo yes | /usr/local/bin/easyrsa build-client-full config nopass
+        printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" > /etc/openvpn/.htpasswd
+    fi
+    /usr/local/bin/ovpn_getclient config > /tmp/config.ovpn && mv /tmp/config.ovpn /configs/config.ovpn
     sed -i 's#localhost#'${DOMAIN}'#g' /etc/nginx/sites-enabled/openvpn.conf
 fi
 

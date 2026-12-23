@@ -255,7 +255,15 @@ docker volume rm openvpn-configs openvpn-data
 ## Release Gate
 
 Build the candidate on the dedicated builder from the exact pushed commit, then
-run `tools/verify-release.sh <image>` before `docker push`. The gate repeats
-the per-user download and IPv6 push checks against an upgrade from the pinned
-2.6.16-1 image and a fresh install, and only passes when the registry confirms
-the new tag is absent.
+run `tools/verify-release.sh <image>` before `docker push`. It needs
+`/dev/net/tun` on the builder. The gate:
+
+- updates installs from the pinned 2.6.8, 2.6.16, 2.6.16-1 and 2.6.16-2 images,
+  repeats the per-user download and IPv6 push checks, and connects a VPN client
+  with the profiles the old release handed out
+- changes passwords, restarts, and checks that the keys survive when the owner
+  has deleted the profiles from `/configs`
+- does a fresh install, and another whose first start is killed part-way, with
+  passwords that contain spaces, quotes, `$` and a backslash
+- checks that no password is in the container log
+- only passes when the registry confirms the new tag is absent
