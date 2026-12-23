@@ -1,5 +1,6 @@
 #!/bin/bash
-set -x
+# Do not add `set -x`: the trace would copy OPENVPN_PASSWORD and the callback
+# token in INSTANCE_ID into the container log.
 
 CONFIG_FLAG="/etc/app_configured"
 
@@ -41,12 +42,17 @@ fi
 
 # Fresh install: initialize PKI and create default VPN client
 if [[ -z "$(ls -A /configs 2>/dev/null)" ]]; then
-    echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384'
-    echo yes | /usr/local/bin/ovpn_initpki nopass
-    echo yes | /usr/local/bin/easyrsa build-client-full config nopass
-    /usr/local/bin/ovpn_getclient config > /configs/config.ovpn
-
-    printf "${OPENVPN_USER}:$(openssl passwd -apr1 ${OPENVPN_PASSWORD})\n" >> /etc/openvpn/.htpasswd
+    # .htpasswd is written once the keys are complete. With it, only the
+    # profiles are gone and the keys are still in use. Without it, any keys are
+    # from a first start that failed or was cut short, and ovpn_initpki cannot reuse them.
+    if [[ ! -s /etc/openvpn/.htpasswd ]]; then
+        rm -rf /etc/openvpn/pki
+        echo yes | /usr/local/bin/ovpn_genconfig -b -u udp://${DOMAIN}:${EXTERNAL_PORT} -C 'AES-256-GCM' -a 'SHA384' &&
+        echo yes | /usr/local/bin/ovpn_initpki nopass &&
+        echo yes | /usr/local/bin/easyrsa build-client-full config nopass &&
+        printf '%s:%s\n' "${OPENVPN_USER}" "$(printf '%s\n' "${OPENVPN_PASSWORD}" | openssl passwd -6 -stdin)" > /etc/openvpn/.htpasswd
+    fi
+    /usr/local/bin/ovpn_getclient config > /tmp/config.ovpn && mv /tmp/config.ovpn /configs/config.ovpn
     sed -i 's#localhost#'${DOMAIN}'#g' /etc/nginx/sites-enabled/openvpn.conf
 fi
 
